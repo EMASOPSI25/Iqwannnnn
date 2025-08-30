@@ -13,6 +13,7 @@ export const useChat = (speak, logInteraction, onApiError) => {
   ]);
   const [isTyping, setIsTyping] = useState(false);
 
+  // helper untuk menambahkan pesan
   const addMessage = useCallback((messageData, sender) => {
     const newMessage = typeof messageData === 'string'
       ? {
@@ -22,7 +23,7 @@ export const useChat = (speak, logInteraction, onApiError) => {
           timestamp: new Date()
         }
       : { ...messageData, sender };
-    
+
     setMessages(prev => [...prev, newMessage]);
     return newMessage;
   }, []);
@@ -37,10 +38,10 @@ export const useChat = (speak, logInteraction, onApiError) => {
       timestamp: new Date()
     };
 
-    // Simpan pesan user
+    // Tambahkan pesan user ke state
     setMessages(prev => [...prev, userMessage]);
 
-    // Jangan tampilkan internal command ke UI, tapi tetap log
+    // Logging interaksi
     if (!text.startsWith('[')) {
       logInteraction(userMessage);
     } else {
@@ -50,9 +51,16 @@ export const useChat = (speak, logInteraction, onApiError) => {
     setIsTyping(true);
 
     try {
-      // Pakai versi terbaru dari state
-      const botResponse = await generateBotResponse(text, currentMood, [...messages, userMessage]);
-      const { text: botResponseText, pfaCategory } = botResponse;
+      // ambil snapshot pesan terbaru
+      const currentMessages = [...messages, userMessage];
+      console.log("📩 Current Messages before bot response:", currentMessages);
+
+      // panggil response generator
+      const { text: botResponseText, pfaCategory } = await generateBotResponse(
+        text,
+        currentMood,
+        currentMessages
+      );
 
       const botMessage = {
         id: Date.now(),
@@ -62,11 +70,15 @@ export const useChat = (speak, logInteraction, onApiError) => {
         pfaCategory
       };
 
+      // tambahkan pesan bot
       setMessages(prev => [...prev, botMessage]);
       logInteraction(botMessage);
+
+      // bicara (text-to-speech)
       speak(botResponseText);
+
     } catch (error) {
-      console.error("Error getting bot response:", error);
+      console.error("❌ Error getting bot response:", error);
       if (onApiError) onApiError(error);
 
       const errorMessage = {
@@ -79,10 +91,11 @@ export const useChat = (speak, logInteraction, onApiError) => {
 
       setMessages(prev => [...prev, errorMessage]);
       logInteraction(errorMessage);
+
     } finally {
       setIsTyping(false);
     }
-  }, [speak, logInteraction, onApiError, messages]);
+  }, [messages, speak, logInteraction, onApiError]);
 
   return { messages, isTyping, sendMessage, addMessage };
 };
